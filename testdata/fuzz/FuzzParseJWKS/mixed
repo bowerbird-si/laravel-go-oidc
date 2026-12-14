@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"keys\":[1,false,{\"kty\":\"oct\",\"k\":\"x\"}]}")

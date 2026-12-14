@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"iss\":\"https://appleid.apple.com\",\"aud\":\"com.example.ios\",\"sub\":\"a\",\"sub\":\"b\",\"iat\":1000,\"exp\":1500}")

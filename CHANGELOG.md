@@ -9,3 +9,5 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 ### Added
 
 - The package scaffold.
+- OpenID Connect discovery, S256 PKCE, authorization code exchange, ID token verification, UserInfo and logout.
+- Sign in with Apple client-secret signing and native identity token verification.

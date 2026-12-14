@@ -1,6 +1,6 @@
 # laravel-go-oidc
 
-TODO: one sentence on what laravel-go-oidc does.
+OpenID Connect and Sign in with Apple for Go, with a standard-library client.
 
 This package follows the bowerbird-si [package standards](https://github.com/bowerbird-si/package-kit/blob/8b416dfc6a2a946a566c0adb7120f54e441435e9/STANDARDS.md)
 at the kit commit pinned in `kit.toml`. The skills in `.agents/skills/` teach the workflows; read the

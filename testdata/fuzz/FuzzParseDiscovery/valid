@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"issuer\":\"https://idp.example.com\",\"authorization_endpoint\":\"https://idp.example.com/auth\",\"token_endpoint\":\"https://idp.example.com/token\",\"scopes_supported\":null}")

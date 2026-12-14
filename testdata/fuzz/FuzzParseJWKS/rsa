@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"keys\":[{\"kty\":\"RSA\",\"kid\":\"rsa-test\",\"use\":\"sig\",\"alg\":\"RS256\",\"n\":\"6xc5vWJR7Y2aVoCKbYYV-kCxArJ3K-tqZNtggeddwSluYB3vYSIhgkSv18a-RLQkbmS2YOJOFIrdGy64c-n4s8y_ksf_7vXlK7m3gPKIat8LfN6fjIv19PW2iLsguMHmSc_mUiH5HlQhs5Q98_FC8lxFcNtc12xQaDGcoK6Eh8wq1QAEWJmBCjQn7se2eq9SGwWsT--wLKC_pG8U_dQjQUNQBCSr2DPq7bdD5TmBCeYQIt5Z0pHam5qj6fr2Jgemwt5BaYtl9xcAcfBaKGbey-9_wVYADyUw7gkvolJqPigw0qGFnz7gea2tNgZ8vOxtW3eoOKM7KkBRJtuQt1wHyQ\",\"e\":\"AQAB\"}]}")
