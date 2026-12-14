@@ -65,7 +65,7 @@ from `app.Context(ctx)` to the helpers.
 | --- | --- |
 | `OIDC_BASE_URL` or `OIDC_ISSUER` | Exact provider issuer |
 | `OIDC_CLIENT_ID` | Registered client ID |
-| `OIDC_CLIENT_SECRET` | Client secret used for the exchange |
+| `OIDC_CLIENT_SECRET` | Nonblank client secret required at startup for either token authentication method |
 | `OIDC_REDIRECT_URI` or `OIDC_REDIRECT` | Exact registered callback URL |
 | `OIDC_SCOPES` | Space- or comma-separated scopes including `openid`. Defaults to `openid email profile` |
 | `OIDC_VERIFY_JWT` | When supplied, must be true. Signature verification is mandatory |

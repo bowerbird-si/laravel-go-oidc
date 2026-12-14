@@ -81,7 +81,7 @@ func VerifyState(saved, returned string) error {
 }
 
 var reservedAuth = []string{
-	"client_id", "redirect_uri", "scope", "response_type", "state", "nonce", "code_challenge", "code_challenge_method",
+	"client_id", "redirect_uri", "scope", "response_type", "state", "nonce", "code_challenge", "code_challenge_method", "request", "request_uri",
 }
 
 func checkReserved(params url.Values, reserved []string) error {

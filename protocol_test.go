@@ -5,12 +5,14 @@ import (
 	"context"
 	"crypto/elliptic"
 	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -22,9 +24,21 @@ import (
 func TestAuthorizationAndLogout(t *testing.T) {
 	client := mustClient(t, fixtureConfig(), noNetwork(t))
 	valid := GenerateAuthorizationState(true, true)
-	for _, name := range reservedAuth {
-		_, err := client.AuthorizationURLWithState(t.Context(), valid, url.Values{name: {"unexpected"}})
-		assertError(t, err, ErrInvalidConfig)
+	for _, name := range []string{
+		"client_id", "redirect_uri", "scope", "response_type", "state", "nonce",
+		"code_challenge", "code_challenge_method", "request", "request_uri",
+	} {
+		t.Run(name, func(t *testing.T) {
+			params := url.Values{name: {"unexpected"}}
+			_, err := client.AuthorizationURLWithState(t.Context(), valid, params)
+			assertError(t, err, ErrInvalidConfig)
+
+			cfg := fixtureConfig()
+			cfg.AuthorizationEndpoint = fixtureIssuer + "/authorize?" + params.Encode()
+			configured := mustClient(t, cfg, noNetwork(t))
+			_, err = configured.AuthorizationURLWithState(t.Context(), valid, nil)
+			assertError(t, err, ErrInvalidConfig)
+		})
 	}
 	for _, test := range []struct {
 		edit func(*AuthorizationState)
@@ -47,14 +61,14 @@ func TestAuthorizationAndLogout(t *testing.T) {
 	assertError(t, err, ErrInvalidConfig)
 	cfg.AuthorizationEndpoint = fixtureIssuer + "/authorize?provider=one"
 	client = mustClient(t, cfg, noNetwork(t))
-	req, err := client.AuthorizationURL(t.Context(), url.Values{"prompt": {"consent"}})
+	req, err := client.AuthorizationURL(t.Context(), url.Values{"prompt": {"consent"}, "max_age": {"60"}})
 	assertError(t, err, nil)
 	u, err := url.Parse(req.URL)
 	assertError(t, err, nil)
 	want := map[string]string{
 		"client_id": cfg.ClientID, "redirect_uri": cfg.RedirectURI, "scope": "openid email profile", "response_type": "code",
 		"state": req.State.State, "nonce": req.State.Nonce, "code_challenge": PKCEChallenge(req.State.CodeVerifier),
-		"code_challenge_method": "S256", "prompt": "consent", "provider": "one",
+		"code_challenge_method": "S256", "prompt": "consent", "provider": "one", "max_age": "60",
 	}
 	for name, value := range want {
 		if value == "" || u.Query().Get(name) != value {
@@ -108,6 +122,8 @@ func TestExchangePKCEAndTokenEndpointAuthentication(t *testing.T) {
 	cfg.ClientID, cfg.ClientSecret = "a:b name", "secret +:%"
 	claims := testClaims()
 	claims["aud"], claims["nonce"] = cfg.ClientID, saved.Nonce
+	authTime := fixtureNow.Add(-time.Hour).Unix()
+	claims["auth_time"] = authTime
 	idToken := signECDSA(t, key, ES256, []byte(`{"alg":"ES256"}`), jsonBody(t, claims), false)
 	for _, method := range []TokenEndpointAuthMethod{ClientSecretBasic, ClientSecretPost} {
 		cfg.TokenAuthMethod = method
@@ -134,19 +150,52 @@ func TestExchangePKCEAndTokenEndpointAuthentication(t *testing.T) {
 					"access_token": "access", "id_token": idToken, "token_type": tokenType,
 				})), nil
 			})
-			_, err := client.ExchangeCodeAt(t.Context(), "code", saved.State, saved, fixtureNow)
+			user, err := client.ExchangeCodeAt(t.Context(), "code", saved.State, saved, fixtureNow)
 			assertError(t, err, expected)
+			if err == nil && user.Raw["auth_time"] != json.Number(strconv.FormatInt(authTime, 10)) {
+				t.Fatal("callback did not expose signed auth_time for application policy")
+			}
 		}
 	}
-	client = mustClient(t, cfg, func(context.Context, HTTPRequest) (HTTPResponse, error) {
-		return jsonResponse(400, jsonBody(t, map[string]string{
-			"error": "invalid_grant", "error_description": cfg.ClientSecret + "\r\n" + strings.Repeat("界", 300),
-		})), nil
-	})
-	_, err = client.ExchangeCodeAt(t.Context(), "code", saved.State, saved, fixtureNow)
-	assertError(t, err, ErrInvalidCode)
-	if strings.ContainsAny(err.Error(), "\r\n") || strings.Contains(err.Error(), cfg.ClientSecret) || strings.Count(err.Error(), "界") >= 256 {
-		t.Fatal("provider diagnostic was not sanitized")
+}
+
+func TestTokenEndpointErrorsDoNotReflectProviderText(t *testing.T) {
+	cfg := fixtureConfig()
+	cfg.TokenEndpoint = fixtureIssuer + "/token"
+	saved := GenerateAuthorizationState(true, true)
+	basic := base64.StdEncoding.EncodeToString([]byte(cfg.ClientID + ":" + cfg.ClientSecret))
+	split := strings.ReplaceAll(cfg.ClientSecret, "-", "\r\n-")
+	for _, tt := range []struct {
+		name, body, detail string
+		status             int
+	}{
+		{"plaintext credential", string(jsonBody(t, map[string]string{
+			"error": cfg.ClientSecret, "error_description": cfg.ClientSecret,
+		})), "", 400},
+		{"Basic credential", string(jsonBody(t, map[string]string{
+			"error": "invalid_grant", "error_description": basic,
+		})), " (invalid_grant)", 400},
+		{"split credential", string(jsonBody(t, map[string]string{
+			"error": "invalid_grant", "error_description": split,
+		})), " (invalid_grant)", 400},
+		{"non-JSON body", cfg.ClientSecret, "", 500},
+		{"non-200 success status", string(jsonBody(t, map[string]string{
+			"access_token": "access", "id_token": "id-token", "token_type": "Bearer",
+		})), "", 201},
+		{"ambiguous error", `{"error":"invalid_grant","error":"invalid_client"}`, "", 400},
+		{"OAuth error with HTTP 200", `{"error":"invalid_grant","error_description":"provider text"}`, " (invalid_grant)", 200},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			client := mustClient(t, cfg, func(context.Context, HTTPRequest) (HTTPResponse, error) {
+				return jsonResponse(tt.status, []byte(tt.body)), nil
+			})
+			_, err := client.ExchangeCodeAt(t.Context(), "code", saved.State, saved, fixtureNow)
+			assertError(t, err, ErrInvalidCode)
+			want := fmt.Sprintf("%s: token endpoint returned HTTP %d%s", ErrInvalidCode, tt.status, tt.detail)
+			if err.Error() != want {
+				t.Fatalf("exchange error = %q, want %q", err.Error(), want)
+			}
+		})
 	}
 }
 
@@ -438,5 +487,112 @@ func TestUnknownKeyRefreshCooldown(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatalf("fetched %d times during cooldown", calls)
+	}
+}
+
+func TestConfigRequiresClientSecret(t *testing.T) {
+	for _, method := range []TokenEndpointAuthMethod{ClientSecretBasic, ClientSecretPost} {
+		cfg := fixtureConfig()
+		cfg.TokenAuthMethod = method
+		for _, secret := range []string{"", " \t\n "} {
+			cfg.ClientSecret = secret
+			assertError(t, cfg.Validate(), ErrInvalidConfig)
+		}
+	}
+}
+
+func TestDiscoveryJWKSURIRotation(t *testing.T) {
+	cfg := fixtureConfig()
+	cfg.DiscoveryCacheTTL = time.Nanosecond
+	cfg.AllowedAlgorithms = []Algorithm{ES256}
+	oldKey, newKey := ecKey(t, elliptic.P256()), ecKey(t, elliptic.P256())
+	jwks := func(point []byte) []byte {
+		return jsonBody(t, map[string]any{"keys": []map[string]string{{
+			"kty": "EC", "crv": "P-256", "kid": "same-id",
+			"x": jose.Encoding.EncodeToString(point[1:33]), "y": jose.Encoding.EncodeToString(point[33:]),
+		}}})
+	}
+	oldPoint, err := oldKey.PublicKey.Bytes()
+	assertError(t, err, nil)
+	newPoint, err := newKey.PublicKey.Bytes()
+	assertError(t, err, nil)
+	oldKeys, newKeys := jwks(oldPoint), jwks(newPoint)
+	oldURI, newURI := fixtureIssuer+"/old-keys", fixtureIssuer+"/new-keys"
+	uri := oldURI
+	var fetched []string
+	client := mustClient(t, cfg, func(_ context.Context, req HTTPRequest) (HTTPResponse, error) {
+		switch req.URL {
+		case fixtureIssuer + "/.well-known/openid-configuration":
+			return jsonResponse(200, jsonBody(t, map[string]string{
+				"issuer": fixtureIssuer, "authorization_endpoint": fixtureIssuer + "/authorize",
+				"token_endpoint": fixtureIssuer + "/token", "jwks_uri": uri,
+			})), nil
+		case oldURI:
+			fetched = append(fetched, req.URL)
+			return jsonResponse(200, oldKeys), nil
+		case newURI:
+			fetched = append(fetched, req.URL)
+			return jsonResponse(200, newKeys), nil
+		default:
+			t.Fatalf("unexpected endpoint %q", req.URL)
+			return HTTPResponse{}, nil
+		}
+	})
+	header, claims := []byte("{\"alg\":\"ES256\",\"kid\":\"same-id\"}"), jsonBody(t, testClaims())
+	oldToken := signECDSA(t, oldKey, ES256, header, claims, false)
+	newToken := signECDSA(t, newKey, ES256, header, claims, false)
+	_, err = client.VerifyIDTokenAt(t.Context(), oldToken, nil, nil, fixtureNow)
+	assertError(t, err, nil)
+
+	uri = newURI
+	_, err = client.VerifyIDTokenAt(t.Context(), newToken, nil, nil, fixtureNow)
+	assertError(t, err, nil)
+	_, err = client.VerifyIDTokenAt(t.Context(), oldToken, nil, nil, fixtureNow)
+	assertError(t, err, ErrInvalidSignature)
+	if len(fetched) != 2 || fetched[0] != oldURI || fetched[1] != newURI {
+		t.Fatalf("JWKS requests = %v, want [%s %s]", fetched, oldURI, newURI)
+	}
+}
+
+func TestJWKSURIsHaveIndependentFlightsAndCooldowns(t *testing.T) {
+	cache := NewJwksCache(time.Hour, time.Hour)
+	oldURI, newURI := fixtureIssuer+"/old-keys", fixtureIssuer+"/new-keys"
+	started, release := make(chan struct{}), make(chan struct{})
+	ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+	defer cancel()
+	var newCalls atomic.Int32
+	transport := TransportFunc(func(ctx context.Context, req HTTPRequest) (HTTPResponse, error) {
+		switch req.URL {
+		case oldURI:
+			close(started)
+			select {
+			case <-release:
+			case <-ctx.Done():
+			}
+			return jsonResponse(503, nil), nil
+		case newURI:
+			newCalls.Add(1)
+			return jsonResponse(502, nil), nil
+		default:
+			return HTTPResponse{}, fmt.Errorf("unexpected URI %s", req.URL)
+		}
+	})
+	oldResult := make(chan error, 1)
+	go func() {
+		_, err := cache.keysFor(ctx, "kid", oldURI, transport)
+		oldResult <- err
+	}()
+	<-started
+	_, err := cache.keysFor(ctx, "kid", newURI, transport)
+	assertError(t, err, ErrJwksFailed)
+	if !strings.Contains(err.Error(), "HTTP status 502") {
+		t.Fatalf("new URI unexpectedly inherited the old flight: %v", err)
+	}
+	_, err = cache.keysFor(ctx, "kid", newURI, transport)
+	assertError(t, err, ErrJwksFailed)
+	close(release)
+	assertError(t, <-oldResult, ErrJwksFailed)
+	if newCalls.Load() != 1 {
+		t.Fatalf("new URI fetched %d times", newCalls.Load())
 	}
 }

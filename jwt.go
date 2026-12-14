@@ -138,10 +138,22 @@ func parseIDToken(token string, options ValidationOptions) (jose.JWS, error) {
 	return jose.Parse(token, options.AllowedAlgorithms, limit, true)
 }
 
+func validSubject(subject string) bool {
+	if len(subject) == 0 || len(subject) > 255 {
+		return false
+	}
+	for i := range len(subject) {
+		if subject[i] > 127 {
+			return false
+		}
+	}
+	return true
+}
+
 func validateIDToken(header JWTHeader, raw map[string]any, options ValidationOptions, now time.Time) (VerifiedIDToken, error) {
 	issuer, _ := raw["iss"].(string)
 	subject, _ := raw["sub"].(string)
-	if issuer != options.Issuer || subject == "" {
+	if issuer != options.Issuer || !validSubject(subject) {
 		return VerifiedIDToken{}, failure(ErrInvalidClaims, "invalid issuer or subject", nil)
 	}
 	aud, err := validateAudience(raw["aud"], options)

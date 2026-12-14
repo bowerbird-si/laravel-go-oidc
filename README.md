@@ -67,10 +67,10 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 
 ## Differences from PHP
 
-- Token exchange defaults to HTTP Basic client authentication and requires a Bearer token type. Set `TokenAuthMethod` to `oidc.ClientSecretPost` when the provider requires form credentials.
+- Token exchange defaults to HTTP Basic client authentication and requires a client secret and a Bearer token type. Set `TokenAuthMethod` to `oidc.ClientSecretPost` when the provider requires form credentials.
 - ID tokens require a verified signature from a pinned asymmetric algorithm. The verifier rejects embedded keys, critical JOSE extensions and ambiguous JSON.
 - Discovery and ID tokens require an exact issuer match. ID tokens require a trusted audience, expiry and issued-at timestamp. Endpoints require HTTPS by default.
-- Authorization and logout URLs reject reserved parameters already present on the endpoint. Supplied authorization state must satisfy the configured nonce and PKCE policy.
+- Authorization URLs reject managed parameters, including Request Object parameters, in both endpoint queries and caller extras. Logout URLs reject managed parameters in endpoint queries. Supplied authorization state must satisfy the configured nonce and PKCE policy.
 - UserInfo sends the access token in the Bearer header and verifies the response's content type and subject. Profile claims merge into the verified ID token claims.
 - In Laravel for Go, register `laraveloidc.New()` to load environment settings at startup and access the shared OIDC client from the application context.
 
@@ -93,7 +93,7 @@ Use `apple.ParseSigningKey` to load a P-256 PKCS#8 `.p8` key and mint an ES256 c
 The `oidc` and `apple` packages have zero third-party dependencies and are tested on 386 and with `GODEBUG=fips140=only`. The `laraveloidc` adapter uses Laravel for Go v0.3.0. [Security and runtime policy](docs/security.md)
 
 <!-- kit:counts -->
-43 tests · 24 PHP fixtures · 6 fuzz targets (counted by `kit readme`)
+53 tests · 24 PHP fixtures · 8 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->

@@ -17,7 +17,7 @@ import (
 	"github.com/bowerbird-si/laravel-go-oidc/internal/jose"
 )
 
-func keyPEM(t *testing.T, pub any) VerificationKey {
+func keyPEM(t testing.TB, pub any) VerificationKey {
 	t.Helper()
 	der, err := x509.MarshalPKIXPublicKey(pub)
 	assertError(t, err, nil)
@@ -232,6 +232,9 @@ func TestIDTokenClaimsAndBounds(t *testing.T) {
 		{"issuer slash", "iss", fixtureIssuer + "/", ErrInvalidClaims},
 		{"issuer case", "iss", strings.ToUpper(fixtureIssuer), ErrInvalidClaims},
 		{"missing subject", "sub", "", ErrInvalidClaims},
+		{"long subject", "sub", strings.Repeat("x", 256), ErrInvalidClaims},
+		{"non-ASCII subject", "sub", "süb", ErrInvalidClaims},
+		{"maximum subject length", "sub", strings.Repeat("x", 255), nil},
 		{"wrong audience", "aud", []string{"other"}, ErrInvalidClaims},
 		{"extra audience", "aud", []string{"client-app", "other"}, ErrInvalidClaims},
 		{"wrong azp", "azp", "other", ErrInvalidClaims},
@@ -344,4 +347,20 @@ func TestRSAFourByteExponent(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestJWKSRequiresBoundedKeysArray(t *testing.T) {
+	for name, body := range map[string]string{
+		"missing":   "{}",
+		"null":      "{\"keys\":null}",
+		"non-array": "{\"keys\":{}}",
+		"over cap":  "{\"keys\":[" + strings.Repeat("null,", MaxJWKSKeys) + "null]}",
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, err := ParseJWKS([]byte(body))
+			assertError(t, err, ErrJwksFailed)
+		})
+	}
+	_, err := ParseJWKS([]byte("{\"keys\":[" + strings.Repeat("null,", MaxJWKSKeys-1) + "null]}"))
+	assertError(t, err, nil)
 }

@@ -2,8 +2,6 @@ package oidc
 
 import (
 	"errors"
-	"strings"
-	"unicode"
 
 	"github.com/bowerbird-si/laravel-go-oidc/internal/jose"
 )
@@ -66,20 +64,4 @@ func (e *Error) Unwrap() []error {
 
 func failure(kind error, message string, cause error) error {
 	return &Error{Kind: kind, Message: message, cause: cause}
-}
-
-func providerText(s string) string {
-	var result strings.Builder
-	count := 0
-	for _, r := range s {
-		if unicode.IsControl(r) {
-			continue
-		}
-		if count == 256 {
-			break
-		}
-		result.WriteRune(r)
-		count++
-	}
-	return result.String()
 }

@@ -99,8 +99,9 @@ lists defaults and all supported settings.
   Configure HTTPS URLs for the provider and your callback.
 - **Managed parameters.** Keep state, nonce, redirect URI, scope and PKCE
   parameters out of custom authorize parameters. The client computes and validates
-  these values from configuration and saved state. Keep managed logout parameters
-  out of the endpoint query.
+  these values from configuration and saved state. OIDC Request Object parameters
+  (`request` and `request_uri`) are reserved in custom parameters and authorization
+  endpoint queries. Keep managed logout parameters out of the endpoint query.
 - **UserInfo.** The client uses a Bearer header, validates media type and subject,
   and preserves verified protocol claims when applying profile updates.
 - **Session and registration.** Register the Go package at app startup. Store

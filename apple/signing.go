@@ -22,7 +22,8 @@ import (
 const (
 	// Issuer is the Apple issuer and the audience for Apple client secrets.
 	Issuer = "https://appleid.apple.com"
-	// MaxClientSecretTTL is Apple's maximum client secret lifetime.
+	// MaxClientSecretTTL is this package's conservative 180-day (15,552,000-second)
+	// ceiling, within Apple's documented six-month (15,777,000-second) maximum.
 	MaxClientSecretTTL = 180 * 24 * time.Hour
 	maxPEMBytes        = 4096
 )

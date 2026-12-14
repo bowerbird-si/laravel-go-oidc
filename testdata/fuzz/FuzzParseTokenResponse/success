@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"access_token\":\"access\",\"id_token\":\"id\",\"token_type\":\"Bearer\",\"expires_in\":900,\"scope\":\"openid\"}")

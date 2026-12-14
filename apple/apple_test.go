@@ -490,3 +490,52 @@ func TestAppleReferenceVector(t *testing.T) {
 		t.Fatal("Apple reference vector claims differ")
 	}
 }
+
+func TestAppleIdentityVerifierCancellation(t *testing.T) {
+	key, _ := testRSA(t)
+	raw := readFixture(t, "apple_test_jwks.json")
+	token := signIdentity(t, key, rsaHeader, claimsBytes(t, identityClaims()))
+	started := make(chan struct{})
+	var calls atomic.Int32
+	v := verifierWith(t, func(ctx context.Context, _ oidc.HTTPRequest) (oidc.HTTPResponse, error) {
+		if calls.Add(1) == 1 {
+			close(started)
+			<-ctx.Done()
+			return oidc.HTTPResponse{}, fmt.Errorf("transport credentials: %w", ctx.Err())
+		}
+		return oidc.HTTPResponse{StatusCode: http.StatusOK, Body: raw}, nil
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	result := make(chan error, 1)
+	go func() {
+		_, err := v.VerifyAt(ctx, token, nil, testNow)
+		result <- err
+	}()
+	<-started
+	cancel()
+	assertError(t, <-result, context.Canceled)
+	identity, err := v.VerifyAt(t.Context(), token, nil, testNow)
+	if err != nil || identity.Sub != "synthetic-subject" || calls.Load() != 2 {
+		t.Fatalf("healthy verification failed after cancellation: %v", err)
+	}
+
+	for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
+		calls.Store(0)
+		v := verifierWith(t, func(context.Context, oidc.HTTPRequest) (oidc.HTTPResponse, error) {
+			calls.Add(1)
+			return oidc.HTTPResponse{}, fmt.Errorf("transport credentials: %w", cause)
+		})
+		for range 2 {
+			_, err := v.VerifyAt(t.Context(), token, nil, testNow)
+			assertError(t, err, cause)
+			assertError(t, err, oidc.ErrJwksFailed)
+			if strings.Contains(err.Error(), "transport credentials") {
+				t.Fatal("verification error leaked transport details")
+			}
+		}
+		if calls.Load() != 1 {
+			t.Fatal("provider failure bypassed cooldown")
+		}
+	}
+}

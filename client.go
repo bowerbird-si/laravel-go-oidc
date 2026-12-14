@@ -78,6 +78,9 @@ func (c Config) Validate() error {
 		(c.TokenAuthMethod != ClientSecretBasic && c.TokenAuthMethod != ClientSecretPost) {
 		return ErrInvalidConfig
 	}
+	if strings.TrimSpace(c.ClientSecret) == "" {
+		return failure(ErrInvalidConfig, "client secret is required for token endpoint authentication", nil)
+	}
 	for _, alg := range c.AllowedAlgorithms {
 		if alg.Hash() == 0 {
 			return failure(ErrInvalidConfig, "invalid algorithm pin", ErrDisallowedAlgorithm)

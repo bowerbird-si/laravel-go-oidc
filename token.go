@@ -65,23 +65,20 @@ func (c *Client) exchange(ctx context.Context, endpointURL, code, verifier strin
 	if err != nil {
 		return TokenResponse{}, failure(ErrInvalidCode, "token request failed", err)
 	}
-	if len(resp.Body) > MaxResponseBytes {
+	return parseTokenResponse(resp.StatusCode, resp.Body)
+}
+
+func parseTokenResponse(status int, body []byte) (TokenResponse, error) {
+	if len(body) > MaxResponseBytes {
+		if status != http.StatusOK {
+			return TokenResponse{}, tokenEndpointError(status, "")
+		}
 		return TokenResponse{}, failure(ErrInvalidToken, "", ErrResponseTooLarge)
 	}
-	object, err := strictjson.Object(resp.Body)
-	if codeName, ok := object["error"].(string); !successful(resp) || (ok && codeName != "") {
-		message := fmt.Sprintf("HTTP %d", resp.StatusCode)
-		description, _ := object["error_description"].(string)
-		detail := strings.TrimSpace(codeName + " " + description)
-		for _, secret := range []string{c.config.ClientSecret, code, verifier, header.Get("Authorization")} {
-			if secret != "" {
-				detail = strings.ReplaceAll(detail, secret, "[REDACTED]")
-			}
-		}
-		if detail = providerText(detail); detail != "" {
-			message += " " + detail
-		}
-		return TokenResponse{}, failure(ErrInvalidCode, message, nil)
+	object, err := strictjson.Object(body)
+	code, _ := object["error"].(string)
+	if status != http.StatusOK || code != "" {
+		return TokenResponse{}, tokenEndpointError(status, code)
 	}
 	if err != nil {
 		return TokenResponse{}, failure(ErrInvalidToken, "invalid token response JSON", nil)
@@ -114,6 +111,16 @@ func (c *Client) exchange(ctx context.Context, endpointURL, code, verifier strin
 		return TokenResponse{}, failure(ErrInvalidToken, "expected access_token, Bearer token_type and id_token", nil)
 	}
 	return result, nil
+}
+
+func tokenEndpointError(status int, code string) error {
+	message := fmt.Sprintf("token endpoint returned HTTP %d", status)
+	switch code {
+	case "invalid_request", "invalid_client", "invalid_grant", "unauthorized_client",
+		"unsupported_grant_type", "invalid_scope", "server_error", "temporarily_unavailable":
+		message += " (" + code + ")"
+	}
+	return failure(ErrInvalidCode, message, nil)
 }
 
 // ExchangeCode verifies callback state, exchanges the code, verifies the ID

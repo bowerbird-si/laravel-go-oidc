@@ -1,0 +1,2 @@
+go test fuzz v1
+[]byte("{\"iss\":\"https://idp.example.com\",\"aud\":\"client-app\",\"sub\":\"u1\",\"iat\":1700000040,\"exp\":1700000700,\"nonce\":\"saved-nonce\"}")

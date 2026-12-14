@@ -51,6 +51,15 @@ returned `code` and `state`, and establish a local session only when
 saved value before making any network request. Keep counters, session storage
 and expiry in the app so multiple sign-in attempts can have separate states.
 
+## Require recent authentication
+
+Pass `max_age` as an extra authorization parameter and save the requested age
+with the same one-time state. The callback validates the ID token and leaves the
+`auth_time` check to your app. After exchange, read the signed `auth_time` from
+`user.Raw` as a NumericDate. Reject missing, malformed, future or stale values
+under your clock-skew policy before you create the session or grant access.
+[OpenID Connect Core §3.1.3.7](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation)
+
 ## Read roles and a display name
 
 After exchange, read nested claims from the user's authenticated profile. For

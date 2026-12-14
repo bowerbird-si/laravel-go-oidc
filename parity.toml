@@ -59,10 +59,11 @@ id = "token-exchange"
 upstream = "Provider::getAccessTokenResponse() (authorization_code grant, client_secret_post default)"
 status = "diverged"
 core = true
-reason = "The token endpoint defaults to ClientSecretBasic and requires a Bearer token type. ClientSecretPost is available as an explicit setting."
+reason = "The token endpoint defaults to ClientSecretBasic and requires a Bearer token type and a configured secret. ClientSecretPost is available as an explicit setting. Error diagnostics show the HTTP status and an allowlisted OAuth error code when available."
 tests = [
   "conformance_test.go::TestConformanceUser",
   "protocol_test.go::TestExchangePKCEAndTokenEndpointAuthentication",
+  "protocol_test.go::TestTokenEndpointErrorsDoNotReflectProviderText",
   "testdata/conformance/cases/user.json#callback-full-verified-flow",
 ]
 
@@ -87,6 +88,7 @@ tests = [
   "conformance_test.go::TestConformanceJWT",
   "protocol_test.go::TestJWKSConcurrencyRotationAndCooldown",
   "protocol_test.go::TestUnknownKeyRefreshCooldown",
+  "protocol_test.go::TestDiscoveryJWKSURIRotation",
   "security_test.go::TestJWKSFilteringAndNormalization",
   "testdata/conformance/cases/jwt.json#jwt-valid-es256-jwks",
 ]
@@ -107,7 +109,7 @@ id = "strict-issuer-and-claim-validation"
 upstream = "Provider::getOpenIdConfig() and Provider::verifyAndDecodeJWT()"
 status = "diverged"
 core = true
-reason = "Discovery and ID tokens require an exact issuer match. Verification requires expiry, issued-at and a trusted audience. Endpoint transport requires HTTPS by default."
+reason = "Discovery and ID tokens require an exact issuer match. Verification requires expiry, issued-at, a 1–255 character ASCII subject and a trusted audience. Endpoint transport requires HTTPS by default."
 tests = [
   "security_test.go::TestIDTokenClaimsAndBounds",
   "protocol_test.go::TestDiscoveryAndConfigurationHardening",
@@ -119,7 +121,7 @@ id = "reserved-authorization-parameters"
 upstream = "Provider::getCodeFields() and Provider::with()"
 status = "diverged"
 core = false
-reason = "Authorization and logout endpoint queries may not override managed protocol parameters. Caller-supplied authorization state must satisfy the configured nonce and S256 PKCE policy."
+reason = "Authorization extras and endpoint queries cannot set managed protocol parameters or the OIDC Request Object parameters request and request_uri. Logout endpoint queries reject managed logout parameters. Supplied state must satisfy the configured nonce and S256 PKCE policy."
 tests = [
   "protocol_test.go::TestAuthorizationAndLogout",
 ]
@@ -156,6 +158,9 @@ reason = "Laravel for Go packages load environment settings during registration 
 tests = [
   "laraveloidc/config_test.go::TestOIDCEnvironment",
   "laraveloidc/flow_test.go::TestPHPProviderMetadata",
+  "laraveloidc/flow_test.go::TestPHPDiscovery",
+  "laraveloidc/config_test.go::TestOIDCRequiresClientSecretAtStartup",
+  "testdata/conformance/cases/urls.json#provider-metadata-constants",
   "laraveloidc/flow_test.go::TestLaravelRedirectAndCallback",
   "laraveloidc/apple_test.go::TestAppleEnvironmentAndSharedJWKS",
   "testdata/conformance/cases/discovery.json#discovery-full-document",

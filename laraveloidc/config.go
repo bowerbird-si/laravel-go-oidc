@@ -150,6 +150,8 @@ func (c *Config) newClient(env config.Environment) (*oidc.Client, error) {
 		}
 		c.StaticKeys = append(c.StaticKeys, key)
 	}
+	// Core validation uses the final settings, including the client secret
+	// supplied by the environment or configure callbacks.
 	return oidc.NewClientWithTransport(c.Config, c.Transport)
 }
 

@@ -24,6 +24,7 @@ import (
 
 	"github.com/bowerbird-si/laravel-go-oidc"
 	"github.com/bowerbird-si/laravel-go-oidc/laraveloidc"
+	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
@@ -57,7 +58,7 @@ func encodeJSON(t *testing.T, value any) []byte {
 	return data
 }
 
-func TestPHPProviderMetadata(t *testing.T) {
+func TestPHPDiscovery(t *testing.T) {
 	var inputs struct {
 		Cases []struct {
 			ID     string
@@ -285,4 +286,98 @@ func signTestToken(t *testing.T, key *rsa.PrivateKey, claims map[string]any) str
 		t.Fatal(err)
 	}
 	return input + "." + encode(signature)
+}
+
+func TestPHPProviderMetadata(t *testing.T) {
+	var fixture struct {
+		Cases []struct {
+			ID  string
+			Out struct {
+				Identifier string
+				Keys       []string `json:"additional_config_keys"`
+			}
+		}
+	}
+	decodeJSON(t, readFixture(t, "../testdata/conformance/fixtures/urls.json"), &fixture)
+	env := oidcEnv()
+	delete(env, "OIDC_BASE_URL")
+	const phpIssuer = "https://php-config.example.test"
+	const scopes = "openid groups offline_access"
+	var jwks struct{ Keys []json.RawMessage }
+	decodeJSON(t, readFixture(t, "../apple/testdata/keys/apple_test_jwks.json"), &jwks)
+
+	mappings := map[string]struct{ name, value string }{
+		"base_url":       {"OIDC_BASE_URL", phpIssuer},
+		"scopes":         {"OIDC_SCOPES", scopes},
+		"verify_jwt":     {"OIDC_VERIFY_JWT", "true"},
+		"jwt_public_key": {"OIDC_JWT_PUBLIC_KEY", string(jwks.Keys[0])},
+	}
+	found := false
+	for _, c := range fixture.Cases {
+		if c.ID != "provider-metadata-constants" {
+			continue
+		}
+		found = true
+		if c.Out.Identifier != "OIDC" || len(c.Out.Keys) != len(mappings) {
+			t.Fatalf("unexpected PHP provider metadata: %+v", c.Out)
+		}
+		for _, key := range c.Out.Keys {
+			mapping, ok := mappings[key]
+			if !ok {
+				t.Fatalf("no Laravel environment mapping for PHP key %q", key)
+			}
+			env[mapping.name] = mapping.value
+			delete(mappings, key)
+		}
+	}
+	if !found {
+		t.Fatal("PHP provider metadata fixture is missing")
+	}
+
+	now := time.Unix(1_700_000_100, 0)
+	discoveryCalls := 0
+	pkg := laraveloidc.New(func(cfg *laraveloidc.Config) {
+		cfg.Now = func() time.Time { return now }
+		cfg.Transport.RoundTripper = roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			if req.Method != http.MethodGet || req.URL.String() != phpIssuer+"/.well-known/openid-configuration" {
+				return nil, fmt.Errorf("unexpected provider request %s %s", req.Method, req.URL)
+			}
+			discoveryCalls++
+			return fixtureResponse(http.StatusOK, encodeJSON(t, map[string]string{
+				"issuer": phpIssuer, "authorization_endpoint": phpIssuer + "/authorize",
+				"token_endpoint": phpIssuer + "/token", "jwks_uri": phpIssuer + "/jwks",
+			})), nil
+		})
+	})
+	ctx := boot(t, appOptions(env, pkg)).Context(t.Context())
+	request, err := laraveloidc.AuthorizationURL(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	redirect, err := url.Parse(request.URL)
+	if err != nil || redirect.Host != "php-config.example.test" || redirect.Path != "/authorize" ||
+		redirect.Query().Get("scope") != scopes || discoveryCalls != 1 {
+		t.Fatalf("registered issuer or scopes did not reach discovery and authorization: %v", err)
+	}
+
+	token := signTestToken(t, testRSAKey(t), map[string]any{
+		"iss": phpIssuer, "aud": clientID, "sub": "php-fixture-user",
+		"iat": now.Unix(), "exp": now.Add(time.Minute).Unix(),
+	})
+	verified, err := laraveloidc.VerifyIDToken(ctx, token, nil, nil)
+	if err != nil || verified.Claims.Subject != "php-fixture-user" {
+		t.Fatalf("registered static key did not verify the token: %v", err)
+	}
+	parts := strings.Split(token, ".")
+	parts[2] = base64.RawURLEncoding.EncodeToString(make([]byte, 256))
+	_, err = laraveloidc.VerifyIDToken(ctx, strings.Join(parts, "."), nil, nil)
+	if !errors.Is(err, oidc.ErrInvalidSignature) {
+		t.Fatalf("expected mandatory signature verification, got %v", err)
+	}
+
+	env["OIDC_VERIFY_JWT"] = "false"
+	_, err = laravel.New(appOptions(env, pkg))
+	if !errors.Is(err, oidc.ErrInvalidConfig) || !strings.Contains(err.Error(), "OIDC_VERIFY_JWT") {
+		t.Fatalf("expected startup to reject disabling verification, got %v", err)
+	}
 }

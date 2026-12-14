@@ -11,7 +11,7 @@ or `OIDC_ALLOWED_ALGORITHMS`. The default is RS256. The supported pins are
 RS256, RS384, RS512, PS256, PS384, PS512, ES256, ES384 and EdDSA (Ed25519).
 Discovery lists describe provider capabilities and do not change your pins.
 
-ID token verification checks the signature, exact issuer, nonempty subject,
+ID token verification checks the signature, exact issuer, 1–255 character ASCII subject,
 audience and timestamps. The default audience is the client ID alone. If you
 enable multiple audiences, the client ID must still be present, each additional
 audience must be trusted, and `azp` must equal the client ID. A non-null
@@ -21,14 +21,14 @@ audience must be trusted, and `azp` must equal the client ID. A non-null
 | --- | --- |
 | Compact JWT | Three canonical, unpadded base64url segments, up to 64 KiB. You can lower the configured limit |
 | JOSE header | Pinned asymmetric algorithm and compatible key. Rejects `crit`, `b64`, `jwk`, `jku`, `x5u` and `x5c`. ID token `typ` may be absent, `JWT` or `application/jwt` (case-insensitive) |
-| Strict JSON | UTF-8 object with unique member names at every level and a depth limit of 64 in the strict parser |
+| Strict JSON | UTF-8 object with unique member names, paired UTF-16 surrogate escapes and a depth limit of 64 in the strict parser |
 | Time | Numeric `exp` and `iat` required. `exp` must be later than now minus skew. `iat` must be within the last 24 hours or at most skew in the future. Non-null `nbf` may be at most skew in the future |
 | Clock skew | 60 seconds by default, at most 10 minutes for OIDC |
 | Browser callback | Nonempty saved state compared in constant time before exchange. Enabled by default, nonce validation binds the ID token and PKCE uses S256 with a 43–128 character verifier |
 | Access token binding | Non-null `at_hash` must match the access token using the signing algorithm's hash. Exchange requires a usable access token and Bearer token type |
 | Default HTTP | HTTPS with system trust, no redirects, 15 seconds per request, and at most 1 MiB read from the response |
 | RSA keys | Odd positive modulus of 2,048–8,192 bits and odd exponent from 3 to 2³²−1, subject to runtime crypto policy |
-| Discovery and JWKS | 15-minute discovery TTL, one-hour JWKS TTL, at most 64 keys per fetched JWKS, and a 30-second default JWKS refresh cooldown |
+| Discovery and JWKS | 15-minute discovery TTL, one-hour JWKS TTL, at most 64 keys per fetched JWKS, and a 30-second default JWKS refresh cooldown per resolved JWKS URI |
 
 The core `oidc` and `apple` packages use only the Go standard library with zero
 third-party dependencies. They build and are tested with `GOARCH=386` and
@@ -66,6 +66,11 @@ relay flags also accept lowercase strings `"true"` and `"false"`.
 
 - Save state privately with a short expiry. Consume it once in the same browser
   session. Apply the same rule to the challenge for native Apple sign-in.
+- If you pass `max_age` in extra authorization parameters, retain the requested
+  maximum age with the saved state. Callback verification leaves the `auth_time`
+  policy to you. Before granting access, require a valid signed `auth_time` and
+  check that it satisfies the saved policy.
+  [OpenID Connect Core §3.1.3.7](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation)
 - Use the verified issuer and subject as the account key. Apply your own role
   policy and check the provider's email verification before using email as proof
   of ownership.

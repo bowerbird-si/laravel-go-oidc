@@ -237,3 +237,31 @@ func readFixture(t *testing.T, path string) []byte {
 	}
 	return data
 }
+
+func TestOIDCRequiresClientSecretAtStartup(t *testing.T) {
+	for _, method := range []string{"client_secret_basic", "client_secret_post"} {
+		t.Run(method, func(t *testing.T) {
+			env := oidcEnv()
+			env["OIDC_TOKEN_AUTH_METHOD"] = method
+			delete(env, "OIDC_CLIENT_SECRET")
+			reject := func(t *testing.T, pkg *laraveloidc.Package) {
+				t.Helper()
+				_, err := laravel.New(appOptions(env, pkg))
+				if !errors.Is(err, oidc.ErrInvalidConfig) || !strings.Contains(err.Error(), "client secret is required") {
+					t.Fatalf("expected missing client secret error, got %v", err)
+				}
+			}
+			reject(t, laraveloidc.New())
+			boot(t, appOptions(env, laraveloidc.New(func(cfg *laraveloidc.Config) {
+				cfg.ClientSecret = clientSecret
+			})))
+
+			for _, secret := range []string{"", " \t "} {
+				env["OIDC_CLIENT_SECRET"] = secret
+				reject(t, laraveloidc.New())
+			}
+			env["OIDC_CLIENT_SECRET"] = clientSecret
+			reject(t, laraveloidc.New(func(cfg *laraveloidc.Config) { cfg.ClientSecret = "" }))
+		})
+	}
+}

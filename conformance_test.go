@@ -83,7 +83,7 @@ func mustClient(t *testing.T, cfg Config, transport TransportFunc) *Client {
 	return client
 }
 
-func assertError(t *testing.T, got, want error) {
+func assertError(t testing.TB, got, want error) {
 	t.Helper()
 	if !errors.Is(got, want) {
 		t.Fatalf("error = %v, want %v", got, want)
@@ -150,10 +150,7 @@ func TestConformanceDiscovery(t *testing.T) {
 func TestConformanceURLs(t *testing.T) {
 	fixtureGroup(t, "urls", 4, func(t *testing.T, c fixtureCase, out map[string]any) {
 		if c.Fn == "provider_metadata" {
-			sameJSON(t, map[string]any{
-				"identifier":             "OIDC",
-				"additional_config_keys": []string{"base_url", "scopes", "verify_jwt", "jwt_public_key"},
-			}, out)
+			// The Laravel adapter exercises this fixture against registered settings.
 			return
 		}
 		cfg := NewConfig(c.BaseURL, c.ClientID, "fixture-secret", c.RedirectURI)
@@ -234,8 +231,11 @@ func TestConformanceJWT(t *testing.T) {
 func TestConformanceUser(t *testing.T) {
 	fixtureGroup(t, "user", 6, func(t *testing.T, c fixtureCase, out map[string]any) {
 		if c.Fn == "map_user" {
+			var expectedRaw map[string]any
+			assertError(t, json.Unmarshal(jsonBody(t, c.Claims), &expectedRaw), nil)
 			user, err := MapUser(c.Claims)
 			assertError(t, err, nil)
+			sameJSON(t, user.Raw, expectedRaw)
 			sameJSON(t, map[string]any{
 				"id": user.ID, "email": user.Email, "name": asNullable(user.Name), "nickname": asNullable(user.Nickname),
 				"given_name": asNullable(user.GivenName), "family_name": asNullable(user.FamilyName),

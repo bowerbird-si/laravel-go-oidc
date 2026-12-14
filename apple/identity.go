@@ -6,6 +6,7 @@ import (
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -170,6 +171,11 @@ func (v *IdentityVerifier) VerifyAt(ctx context.Context, token string, nonce *No
 			Method: http.MethodGet, URL: JWKSURL, Headers: http.Header{"Accept": {"application/json"}},
 		})
 		if err != nil {
+			for _, cause := range []error{context.Canceled, context.DeadlineExceeded} {
+				if errors.Is(err, cause) {
+					return JWKS{}, fmt.Errorf("%w: Apple key request failed: %w", oidc.ErrJwksFailed, cause)
+				}
+			}
 			return JWKS{}, fmt.Errorf("%w: Apple key request failed", oidc.ErrJwksFailed)
 		}
 		if resp.StatusCode != http.StatusOK {

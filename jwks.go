@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/bowerbird-si/laravel-go-oidc/internal/cache"
@@ -36,7 +37,10 @@ func (s JwkSet) VerificationKeys() []VerificationKey { return slices.Clone(s.key
 
 // JwksCache stores the JWKS for one provider and coordinates key rotation.
 type JwksCache struct {
-	cache cache.Cache[JwkSet]
+	mu       sync.Mutex
+	byURI    map[string]*cache.Cache[JwkSet]
+	ttl      time.Duration
+	cooldown time.Duration
 }
 
 // NewJwksCache creates a provider cache. A zero TTL selects the one-hour
@@ -45,7 +49,21 @@ func NewJwksCache(ttl, cooldown time.Duration) *JwksCache {
 	if ttl <= 0 {
 		ttl = DefaultJWKSCacheTTL
 	}
-	return &JwksCache{cache: cache.Cache[JwkSet]{TTL: ttl, Cooldown: cooldown}}
+	return &JwksCache{ttl: ttl, cooldown: cooldown}
+}
+
+func (c *JwksCache) forURI(uri string) *cache.Cache[JwkSet] {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.byURI == nil {
+		c.byURI = make(map[string]*cache.Cache[JwkSet])
+	}
+	entry := c.byURI[uri]
+	if entry == nil {
+		entry = &cache.Cache[JwkSet]{TTL: c.ttl, Cooldown: c.cooldown}
+		c.byURI[uri] = entry
+	}
+	return entry
 }
 
 // keysFor checks a key ID before refreshing. A known key with a bad signature
@@ -54,7 +72,7 @@ func (c *JwksCache) keysFor(ctx context.Context, kid, endpoint string, transport
 	if endpoint == "" {
 		return nil, failure(ErrJwksFailed, "no verification keys or JWKS URI configured", nil)
 	}
-	set, err := c.cache.Get(ctx, func(set JwkSet) bool {
+	set, err := c.forURI(endpoint).Get(ctx, func(set JwkSet) bool {
 		return kid == "" || jose.HasKeyID(set.keys, kid)
 	}, func(ctx context.Context) (JwkSet, error) {
 		resp, err := transport.Send(ctx, getRequest(endpoint, "application/json"))

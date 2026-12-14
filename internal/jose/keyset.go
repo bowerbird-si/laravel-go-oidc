@@ -21,7 +21,20 @@ func rawKeys(data []byte) ([]json.RawMessage, error) {
 		}
 		seen[name] = true
 		if name == "keys" {
-			if err := d.Decode(&keys); err != nil || len(keys) > MaxKeys {
+			if token, err := d.Token(); err != nil || token != json.Delim('[') {
+				return nil, ErrJwksFailed
+			}
+			for d.More() {
+				if len(keys) == MaxKeys {
+					return nil, ErrJwksFailed
+				}
+				var key json.RawMessage
+				if err := d.Decode(&key); err != nil {
+					return nil, ErrJwksFailed
+				}
+				keys = append(keys, key)
+			}
+			if token, err := d.Token(); err != nil || token != json.Delim(']') {
 				return nil, ErrJwksFailed
 			}
 		} else {
@@ -31,7 +44,7 @@ func rawKeys(data []byte) ([]json.RawMessage, error) {
 			}
 		}
 	}
-	if token, err := d.Token(); err != nil || token != json.Delim('}') {
+	if token, err := d.Token(); err != nil || token != json.Delim('}') || !seen["keys"] {
 		return nil, ErrJwksFailed
 	}
 	if _, err := d.Token(); err != io.EOF {
