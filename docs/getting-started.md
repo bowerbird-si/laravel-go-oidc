@@ -1,57 +1,106 @@
 # Getting started
 
-Install the module in your Go application.
+Install the Go module, configure a provider and complete a browser sign-in with a shared client and one-time state stored in the user's session.
+
+Use Go 1.27 or later. Register a web client with your identity provider, obtain its
+client ID and secret, and register the exact HTTPS callback URL your application will
+serve. Copy the issuer identifier from its discovery document, including any trailing
+slash.
 
 ```sh
 go get github.com/bowerbird-si/laravel-go-oidc
 ```
 
-Create one client with `oidc.NewClient(oidc.NewConfig(issuer, clientID, clientSecret, callbackURL))` and reuse it across requests. Set the issuer to the exact string from the discovery document, including a trailing slash if the provider publishes one.
-
-## Start sign-in
-
-Call `client.AuthorizationURL(ctx, nil)`. Store the returned `State` in the user's server-side session with a short expiry. Redirect the browser to the returned `URL`. Register the callback URL with the provider before using it.
-
-## Complete the callback
-
-Read the returned `code` and `state` from the callback. Consume the saved session state once and call `client.ExchangeCode(ctx, code, returnedState, savedState)`. Create the application session after the exchange succeeds. Use the issuer and verified `User.Sub` together to identify the account.
-
-The default configuration enables S256 PKCE, nonce validation, RS256 signature verification and email-required sign-in. Email and profile claims may come from UserInfo when the ID token lacks an email address. To pin another supported signature algorithm, set `AllowedAlgorithms` explicitly before constructing the client.
-
 ## Laravel for Go
 
-Register the OIDC package to load settings at startup and share discovery and key caches across requests.
+With Laravel for Go v0.3.0, add `laraveloidc.New()` to your application's
+`laravel.Options.Packages` before calling `laravel.New`. The package validates
+settings at startup and installs one client per app so requests share its caches.
 
 ```go
+package signin
+
 import (
-    "github.com/bowerbird-si/laravel-go-oidc/laraveloidc"
-    laravel "go.laravel.com"
+	"github.com/bowerbird-si/laravel-go-oidc/laraveloidc"
+	laravel "go.laravel.com"
 )
 
-var options = laravel.Options{
-    Packages: []laravel.Package{laraveloidc.New()},
+func oidcOptions() laravel.Options {
+	return laravel.Options{Packages: []laravel.Package{laraveloidc.New()}}
 }
 ```
 
-Use `laraveloidc.AuthorizationURL(r, nil)` in your login handler and save the returned state in the session. In the callback, consume the saved state and call `laraveloidc.ExchangeCode(r, code, returnedState, savedState)`. Use `laraveloidc.From(r)` to access the shared client directly. Outside a handler, use a context from `app.Context(ctx)`.
+Set these values in your app environment. Supply the actual client secret through
+your deployment's secret storage.
+
+```dotenv
+OIDC_BASE_URL=https://idp.example.com
+OIDC_CLIENT_ID=web-app
+OIDC_REDIRECT_URI=https://app.example.com/callback
+```
+
+### Start sign-in
+
+Pass your `*web.Request` as the context to `laraveloidc.AuthorizationURL(r, nil)`.
+Save the returned `State` in the current browser session with a short expiry. Send
+the browser to the returned `URL` after the save succeeds. The [session recipe](cookbook.md#bind-the-callback-to-the-browser-session)
+shows both halves of the flow with the storage operations supplied by your app.
+
+### Complete the callback
+
+Read `code` and `state` from the provider's callback parameters. Consume the matching
+state from the current browser session in a single operation. Pass the saved
+`oidc.AuthorizationState`, as well as the returned code and state, to
+`laraveloidc.ExchangeCode(r, code, returnedState, savedState)`. Handle any provider
+cancellation or exchange error as a failed sign-in. On success, look up the account
+by configured issuer and `User.Sub`, then create or rotate the app session.
+
+Use `laraveloidc.From(r)` to access the client directly or `laraveloidc.ConfigFrom(r)`
+to inspect a copy of the validated configuration. Outside a handler, pass a context
+from `app.Context(ctx)` to the helpers.
+
+### Environment reference
 
 | Variable | Setting |
 | --- | --- |
 | `OIDC_BASE_URL` or `OIDC_ISSUER` | Exact provider issuer |
-| `OIDC_CLIENT_ID`, `OIDC_CLIENT_SECRET` | Client credentials |
-| `OIDC_REDIRECT_URI` or `OIDC_REDIRECT` | Registered callback URL |
-| `OIDC_SCOPES` | Space- or comma-separated scopes, defaults to `openid email profile` |
-| `OIDC_VERIFY_JWT` | Signature verification is required. If set, this value must be true |
-| `OIDC_JWT_PUBLIC_KEY` or `OIDC_PUBLIC_KEY` | Optional PEM or JWK public key |
-| `OIDC_ALLOWED_ALGORITHMS` | Space- or comma-separated asymmetric algorithms, defaults to `RS256` |
-| `OIDC_DISCOVER` or `OIDC_ISSUER_DISCOVER` | Discover provider metadata, defaults to true |
+| `OIDC_CLIENT_ID` | Registered client ID |
+| `OIDC_CLIENT_SECRET` | Client secret used for the exchange |
+| `OIDC_REDIRECT_URI` or `OIDC_REDIRECT` | Exact registered callback URL |
+| `OIDC_SCOPES` | Space- or comma-separated scopes including `openid`. Defaults to `openid email profile` |
+| `OIDC_VERIFY_JWT` | When supplied, must be true. Signature verification is mandatory |
+| `OIDC_JWT_PUBLIC_KEY` or `OIDC_PUBLIC_KEY` | Optional PEM or JWK public key. Otherwise the client uses JWKS |
+| `OIDC_ALLOWED_ALGORITHMS` | Space- or comma-separated asymmetric algorithm pins. Defaults to `RS256` |
+| `OIDC_DISCOVER` or `OIDC_ISSUER_DISCOVER` | Fetch provider metadata. Defaults to true |
 | `OIDC_AUTH_ENDPOINT`, `OIDC_TOKEN_ENDPOINT` | Authorization and token endpoint overrides |
 | `OIDC_USERINFO_ENDPOINT`, `OIDC_JWKS_URI`, `OIDC_END_SESSION_ENDPOINT` | UserInfo, JWKS and logout endpoint overrides |
 | `OIDC_TOKEN_AUTH_METHOD` | `client_secret_basic` by default, or `client_secret_post` |
-| `OIDC_USES_NONCE`, `OIDC_USES_PKCE`, `OIDC_REQUIRE_EMAIL` | Nonce checking, S256 PKCE and required email, each defaults to true |
-| `OIDC_REQUIRE_SINGLE_AUDIENCE`, `OIDC_TRUSTED_AUDIENCES` | Require one audience by default. To permit additional audiences, set the flag to false and supply a comma-separated allowlist |
-| `OIDC_CLOCK_SKEW_SECONDS`, `OIDC_JWKS_CACHE_TTL_SECONDS` | Clock skew defaults to 60 seconds. JWKS cache lifetime defaults to 3,600 seconds |
+| `OIDC_USES_NONCE`, `OIDC_USES_PKCE`, `OIDC_REQUIRE_EMAIL` | Each defaults to true |
+| `OIDC_REQUIRE_SINGLE_AUDIENCE` | Defaults to true. To accept additional audiences, set it to false and supply an allowlist |
+| `OIDC_TRUSTED_AUDIENCES` | Comma-separated additional trusted audiences. Empty entries are invalid |
+| `OIDC_CLOCK_SKEW_SECONDS` | Whole seconds from 0 to 600. Defaults to 60 |
+| `OIDC_JWKS_CACHE_TTL_SECONDS` | Nonnegative whole seconds within Go's duration range. Unset or 0 uses the default one-hour cache lifetime |
 
-The first name in each alias pair takes precedence. Configure callbacks passed to `laraveloidc.New` run after environment settings are read. Endpoints require HTTPS. A configure callback may enable `AllowInsecureHTTPForTesting` while `APP_ENV=testing`.
+The first name in each alias pair takes precedence. Configure callbacks passed to
+`laraveloidc.New` run after the environment is parsed. Use a callback to set options
+without environment variables, such as `AlwaysFetchUserInfo`, `DiscoveryCacheTTL`
+or `JWKSRefreshCooldown`. Set `AllowInsecureHTTPForTesting` only with
+`APP_ENV=testing` for local mock tests.
 
-Laravel for Go v0.3.0 has two platform limits for this adapter. Its pagination package fails to compile on 386, and its Redis queue package initializes SHA-1 scripts even when you select a different queue driver. That initialization fails under `GODEBUG=fips140=only`. The standard-library OIDC and Apple packages pass tests on 386 and in FIPS-only mode.
+## Standalone Go usage
+
+Import the root module as `oidc` and create one reusable client with `oidc.NewClient`
+and `oidc.NewConfig`. The [runnable quick start](../README.md#quick-start) generates
+an S256 authorization URL without contacting a provider. In an application, call
+the client's `AuthorizationURL` and `ExchangeCode` methods with your request context
+and the same session procedure. Use `oidc.NewConfig` to initialize default-on options.
+
+The default policy enables discovery, RS256, nonce, S256 PKCE, a single audience
+and required email. If the ID token lacks an email address and the provider has a
+UserInfo endpoint, the client tries that endpoint before returning `oidc.ErrEmptyEmail`.
+
+## Next steps
+
+- [Cookbook](cookbook.md) for claims, logout, manual endpoints and offline tests.
+- [Sign in with Apple](apple.md) for native sign-in and client secrets.
+- [Troubleshooting](troubleshooting.md) for configuration and provider errors.

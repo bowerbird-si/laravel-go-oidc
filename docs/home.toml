@@ -1,0 +1,118 @@
+tagline = "OpenID Connect sign-in, PKCE, verified ID tokens and Sign in with Apple for Go and Laravel for Go."
+lead = "Build a browser sign-in with a shared OIDC client or verify native Apple identity tokens. Pin signing algorithms, cache provider metadata and keys, and test the flow without a live provider."
+install = "go get github.com/bowerbird-si/laravel-go-oidc"
+
+[[feature]]
+title = "Mandatory JWT verification"
+text = "Verify every ID token with a pinned asymmetric algorithm and trusted keys. RS256 is the default. Check issuer, subject, audience, timestamps and any expected nonce."
+
+[[feature]]
+title = "Discovery, S256 PKCE and JWKS"
+text = "Discover endpoints with exact issuer matching, generate state and PKCE challenges, and reuse a key cache that coalesces fetches and handles rotation."
+
+[[feature]]
+title = "Standard-library cryptography and HTTP"
+text = "The default transport uses Go TLS, requires HTTPS, disables redirects, bounds each request to 15 seconds and caps responses at 1 MiB."
+
+[[feature]]
+title = "UserInfo and nested claims"
+text = "Send the access token in the Bearer header, verify the subject, and preserve verified protocol claims during profile merging. Read nested roles and build display names."
+
+[[feature]]
+title = "Laravel for Go 0.3 adapter"
+text = "Register laraveloidc.New() to load OIDC settings at startup and share a validated client across application requests."
+
+[[feature]]
+title = "Framework-free core and offline tests"
+text = "Use oidc and apple with zero third-party dependencies. Supply a fixture transport and a fixed validation time to exercise sign-in offline."
+
+[[feature]]
+title = "Sign in with Apple"
+text = "Create ES256 client secrets from .p8 keys and verify native RS256 identity tokens against Apple's rotating JWKS or a trusted offline snapshot."
+
+[[example]]
+title = "Start sign-in and finish the callback"
+text = "Save the generated authorization state in the browser session and consume it once during the callback."
+lang = "go"
+code = '''
+package signin
+
+import (
+	"context"
+
+	"github.com/bowerbird-si/laravel-go-oidc"
+	"github.com/bowerbird-si/laravel-go-oidc/laraveloidc"
+)
+
+func startLogin(ctx context.Context, save func(oidc.AuthorizationState) error) (string, error) {
+	request, err := laraveloidc.AuthorizationURL(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	if err := save(request.State); err != nil {
+		return "", err
+	}
+	return request.URL, nil
+}
+
+func completeLogin(
+	ctx context.Context,
+	code, returnedState string,
+	take func(string) (oidc.AuthorizationState, bool),
+) (oidc.User, error) {
+	saved, ok := take(returnedState)
+	if !ok {
+		return oidc.User{}, oidc.ErrInvalidState
+	}
+	return laraveloidc.ExchangeCode(ctx, code, returnedState, saved)
+}
+'''
+
+[[example]]
+title = "Build an RP-Initiated Logout URL"
+text = "Use the verified ID token as a hint and supply a registered return URL."
+lang = "go"
+code = '''
+package signin
+
+import (
+	"context"
+
+	"github.com/bowerbird-si/laravel-go-oidc"
+	"github.com/bowerbird-si/laravel-go-oidc/laraveloidc"
+)
+
+func logoutURL(ctx context.Context, user oidc.User, logoutState string) (string, error) {
+	return laraveloidc.LogoutURL(ctx, oidc.LogoutParams{
+		IDTokenHint:           user.Tokens.IDToken,
+		PostLogoutRedirectURI: "https://app.example.com/signed-out",
+		State:                 logoutState,
+	})
+}
+'''
+
+[[example]]
+title = "Verify against a trusted Apple key snapshot"
+text = "Supply a trusted JWKS document, the expected nonce and an explicit time."
+lang = "go"
+code = '''
+package signin
+
+import (
+	"time"
+
+	"github.com/bowerbird-si/laravel-go-oidc/apple"
+)
+
+func verifySnapshot(jwks []byte, token, savedNonce string, now time.Time) (apple.Identity, error) {
+	policy, err := apple.NewIdentityPolicy([]string{"com.example.ios"})
+	if err != nil {
+		return apple.Identity{}, err
+	}
+	snapshot, err := apple.ParseJWKS(jwks)
+	if err != nil {
+		return apple.Identity{}, err
+	}
+	return snapshot.VerifyAt(token, policy, apple.ExactNonce(savedNonce), now)
+}
+'''
