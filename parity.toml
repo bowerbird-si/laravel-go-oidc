@@ -17,7 +17,7 @@ source = "github.com/bowerbird-si/laravel-rust-oidc@7c0977f67682b5195919342da2d8
 path = "testdata/conformance"
 
 [parity]
-level = "core"
+level = "full"
 verified = 2026-12-14
 
 [[ability]]
@@ -150,5 +150,13 @@ tests = [
 [[ability]]
 id = "laravel-service-provider-and-config"
 upstream = "OIDCExtendSocialite::handle() and Provider::additionalConfigKeys()"
-status = "planned"
+status = "diverged"
 core = false
+reason = "Laravel for Go packages load environment settings during registration and expose a shared OIDC client or Apple identity verifier through the application context."
+tests = [
+  "laraveloidc/config_test.go::TestOIDCEnvironment",
+  "laraveloidc/flow_test.go::TestPHPProviderMetadata",
+  "laraveloidc/flow_test.go::TestLaravelRedirectAndCallback",
+  "laraveloidc/apple_test.go::TestAppleEnvironmentAndSharedJWKS",
+  "testdata/conformance/cases/discovery.json#discovery-full-document",
+]

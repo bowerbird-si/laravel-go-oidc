@@ -1,7 +1,7 @@
 # laravel-go-oidc
 
 <!-- kit:badges -->
-[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-go-oidc/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-go-oidc/actions/workflows/ci.yml) [![status: pre-release](https://img.shields.io/badge/status-pre--release-orange?style=flat)](#status-and-licence) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](https://github.com/bowerbird-si/laravel-go-oidc/blob/main/docs/index.md) [![PHP parity: core](https://img.shields.io/badge/parity-core%20%C2%B7%2024%20fixtures-green?style=flat&logo=php)](#php-parity) [![Go 1.27](https://img.shields.io/badge/Go-1.27-blue?style=flat&logo=go)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
+[![CI](https://img.shields.io/github/actions/workflow/status/bowerbird-si/laravel-go-oidc/ci.yml?branch=main&style=flat&logo=githubactions&logoColor=white&label=CI)](https://github.com/bowerbird-si/laravel-go-oidc/actions/workflows/ci.yml) [![status: pre-release](https://img.shields.io/badge/status-pre--release-orange?style=flat)](#status-and-licence) [![docs](https://img.shields.io/badge/docs-guide-blue?style=flat&logo=readthedocs)](https://github.com/bowerbird-si/laravel-go-oidc/blob/main/docs/index.md) [![PHP parity: full](https://img.shields.io/badge/parity-full%20%C2%B7%2024%20fixtures-brightgreen?style=flat&logo=php)](#php-parity) [![Go 1.27](https://img.shields.io/badge/Go-1.27-blue?style=flat&logo=go)](#compatibility) [![Licence: MIT](https://img.shields.io/badge/licence-MIT-blue?style=flat)](LICENSE)
 <!-- /kit:badges -->
 
 Go port of [`kovah/laravel-socialite-oidc`](https://github.com/Kovah/laravel-socialite-oidc): OpenID Connect 1.0 client, discovery, PKCE, mandatory JWT verification, and Sign in with Apple for Go and Laravel for Go.
@@ -64,7 +64,7 @@ Follows [kovah/laravel-socialite-oidc](https://github.com/Kovah/laravel-socialit
 
 | Parity level | Abilities | Covered | Diverged | Planned | PHP fixtures | Last verified |
 | --- | --- | --- | --- | --- | --- | --- |
-| core | 12 | 6 | 5 | 1 | 24 | 2026-12-14 |
+| full | 12 | 6 | 6 | 0 | 24 | 2026-12-14 |
 
 Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/laravel-go-oidc/blob/main/parity.toml), with the tests that cover it or the reason it differs.
 <!-- /kit:parity -->
@@ -76,6 +76,7 @@ Every ability is listed in [`parity.toml`](https://github.com/bowerbird-si/larav
 - Discovery and ID tokens require an exact issuer match. ID tokens require a trusted audience, expiry and issued-at timestamp. Endpoints require HTTPS by default.
 - Authorization and logout URLs reject reserved parameters already present on the endpoint. Supplied authorization state must satisfy the configured nonce and PKCE policy.
 - UserInfo sends the access token in the Bearer header and verifies the response's content type and subject. Profile claims merge into the verified ID token claims.
+- In Laravel for Go, register `laraveloidc.New()` to load environment settings at startup and access the shared OIDC client from the application context.
 
 ## Installation and configuration
 
@@ -86,11 +87,11 @@ See the [guide](https://github.com/bowerbird-si/laravel-go-oidc/blob/main/docs/i
 <!-- kit:compatibility -->
 | Module | Framework | Lowest supported | Latest tested | Go |
 | --- | --- | --- | --- | --- |
-| `github.com/bowerbird-si/laravel-go-oidc` | none | — | — | 1.27 |
+| `github.com/bowerbird-si/laravel-go-oidc` | `go.laravel.com` v0.3.0 | v0.3.0 | v0.3.0 | 1.27 |
 <!-- /kit:compatibility -->
 
 <!-- kit:counts -->
-28 tests · 24 PHP fixtures · 6 fuzz targets (counted by `kit readme`)
+41 tests · 24 PHP fixtures · 6 fuzz targets (counted by `kit readme`)
 <!-- /kit:counts -->
 
 <!-- kit:related -->
