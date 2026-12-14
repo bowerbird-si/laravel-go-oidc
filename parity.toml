@@ -1,0 +1,93 @@
+# The PHP parity contract for this port. Format: the kit's parity/README.md.
+# Validate with `scripts/kit parity validate`; the README's parity table is generated from it.
+schema = 1
+
+[upstream]
+package = "kovah/laravel-socialite-oidc"
+version = "0.8.0"
+commit = "cfd9c9a658da97b961d936159c45ca4ed082e62a"
+license = "MIT"
+url = "https://github.com/Kovah/laravel-socialite-oidc"
+
+[fixtures]
+# The fixtures come from their owner, the Rust port of kovah/laravel-socialite-oidc.
+# `scripts/kit parity sync` copies them into `path`; ability ids are shared.
+count = 24
+source = "github.com/bowerbird-si/laravel-rust-oidc@7c0977f67682b5195919342da2d837ccb66e4a3b:conformance"
+path = "testdata/conformance"
+
+[parity]
+level = "partial"
+verified = 2026-12-14
+
+[[ability]]
+id = "discovery"
+upstream = "Provider::getOpenIdConfig() (.well-known/openid-configuration)"
+status = "planned"
+core = true
+
+[[ability]]
+id = "authorization-url-and-scopes"
+upstream = "Provider::redirect(), getAuthUrl(), getCodeFields(), scopes (openid email profile)"
+status = "planned"
+core = true
+
+[[ability]]
+id = "state-and-nonce-validation"
+upstream = "Provider::hasInvalidState(), isInvalidNonce(), getNonce(), InvalidStateException, InvalidNonceException"
+status = "planned"
+core = true
+
+[[ability]]
+id = "token-exchange"
+upstream = "Provider::getAccessTokenResponse() (authorization_code grant, client_secret_post default)"
+status = "planned"
+core = true
+
+[[ability]]
+id = "jwt-static-public-key-verification"
+upstream = "Provider::verifyAndDecodeJWT() with jwt_public_key (RS256 PEM)"
+status = "planned"
+core = true
+
+[[ability]]
+id = "jwks-fetch-cache-and-verification"
+upstream = "Provider::getJwks() and verifyAndDecodeJWT() with JWKS key set and 1-hour cache"
+status = "planned"
+core = true
+
+[[ability]]
+id = "mandatory-jwt-verification"
+upstream = "Provider::$verifyJwt / verify_jwt"
+status = "planned"
+core = true
+
+[[ability]]
+id = "strict-issuer-and-claim-validation"
+upstream = "Provider::getOpenIdConfig() and Provider::verifyAndDecodeJWT()"
+status = "planned"
+core = true
+
+[[ability]]
+id = "reserved-authorization-parameters"
+upstream = "Provider::getCodeFields() and Provider::with()"
+status = "planned"
+core = false
+
+[[ability]]
+id = "userinfo-fallback-and-bearer-auth"
+upstream = "Provider::getUserByToken() and email-missing UserInfo fallback"
+status = "planned"
+core = true
+
+[[ability]]
+id = "user-claim-mapping"
+upstream = "Provider::mapUserToObject() (id/sub, email, name, nickname, given_name, family_name, idp, role, groups, raw)"
+status = "planned"
+core = true
+
+[[ability]]
+id = "laravel-service-provider-and-config"
+upstream = "OIDCExtendSocialite::handle() and Provider::additionalConfigKeys()"
+status = "planned"
+core = false
