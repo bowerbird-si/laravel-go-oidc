@@ -13,7 +13,7 @@ go get github.com/bowerbird-si/laravel-go-oidc
 
 ## Laravel for Go
 
-With Laravel for Go v0.3.0, add `laraveloidc.New()` to your application's
+With Laravel for Go v0.4.0, add `laraveloidc.New()` to your application's
 `laravel.Options.Packages` before calling `laravel.New`. The package validates
 settings at startup and installs one client per app so requests share its caches.
 

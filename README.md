@@ -87,10 +87,10 @@ Use `apple.ParseSigningKey` to load a P-256 PKCS#8 `.p8` key and mint an ES256 c
 <!-- kit:compatibility -->
 | Module | Framework | Lowest supported | Latest tested | Go |
 | --- | --- | --- | --- | --- |
-| `github.com/bowerbird-si/laravel-go-oidc` | `go.laravel.com` v0.3.0 | v0.3.0 | v0.3.0 | 1.27 |
+| `github.com/bowerbird-si/laravel-go-oidc` | `go.laravel.com` v0.4.0 | v0.4.0 | v0.4.0 | 1.27 |
 <!-- /kit:compatibility -->
 
-The `oidc` and `apple` packages have zero third-party dependencies and are tested on 386 and with `GODEBUG=fips140=only`. The `laraveloidc` adapter uses Laravel for Go v0.3.0. [Security and runtime policy](docs/security.md)
+The `oidc` and `apple` packages have zero third-party dependencies and are tested on 386 and with `GODEBUG=fips140=only`. The `laraveloidc` adapter uses Laravel for Go v0.4.0. [Security and runtime policy](docs/security.md)
 
 <!-- kit:counts -->
 53 tests · 24 PHP fixtures · 8 fuzz targets (counted by `kit readme`)
