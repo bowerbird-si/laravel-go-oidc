@@ -35,7 +35,7 @@ third-party dependencies. They build and are tested with `GOARCH=386` and
 `GODEBUG=fips140=only`. In FIPS-only mode the public RSA verification path for
 exponents above the signed 32-bit range is disabled, and Go's crypto policy applies
 to the remaining algorithms and keys. The `laraveloidc` adapter uses
-`go.laravel.com` v0.3.0 and requires a platform and runtime supported by that framework.
+`go.laravel.com` v0.7.0 and requires a platform and runtime supported by that framework.
 
 ## UserInfo
 

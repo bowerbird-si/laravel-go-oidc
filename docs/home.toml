@@ -19,7 +19,7 @@ title = "UserInfo and nested claims"
 text = "Send the access token in the Bearer header, verify the subject, and preserve verified protocol claims during profile merging. Read nested roles and build display names."
 
 [[feature]]
-title = "Laravel for Go 0.3 adapter"
+title = "Laravel for Go v0.7.0 adapter"
 text = "Register laraveloidc.New() to load OIDC settings at startup and share a validated client across application requests."
 
 [[feature]]
