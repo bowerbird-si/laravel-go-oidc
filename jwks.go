@@ -1,6 +1,7 @@
 package oidc
 
 import (
+	"container/list"
 	"context"
 	"fmt"
 	"slices"
@@ -38,7 +39,8 @@ func (s JwkSet) VerificationKeys() []VerificationKey { return slices.Clone(s.key
 // JwksCache stores the JWKS for one provider and coordinates key rotation.
 type JwksCache struct {
 	mu       sync.Mutex
-	byURI    map[string]*cache.Cache[JwkSet]
+	byURI    map[string]*uriEntry
+	idle     list.List // Oldest last use first. Active callers never appear here.
 	ttl      time.Duration
 	cooldown time.Duration
 }
@@ -52,18 +54,51 @@ func NewJwksCache(ttl, cooldown time.Duration) *JwksCache {
 	return &JwksCache{ttl: ttl, cooldown: cooldown}
 }
 
-func (c *JwksCache) forURI(uri string) *cache.Cache[JwkSet] {
+type uriEntry struct {
+	uri          string
+	keys         cache.Cache[JwkSet]
+	users        int
+	idle         *list.Element
+	discardAfter time.Time
+}
+
+func (c *JwksCache) acquire(uri string) *uriEntry {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	now := time.Now()
+	for c.idle.Len() > 0 {
+		oldest := c.idle.Front().Value.(*uriEntry)
+		if now.Before(oldest.discardAfter) {
+			break
+		}
+		c.idle.Remove(oldest.idle)
+		delete(c.byURI, oldest.uri)
+	}
 	if c.byURI == nil {
-		c.byURI = make(map[string]*cache.Cache[JwkSet])
+		c.byURI = make(map[string]*uriEntry)
 	}
 	entry := c.byURI[uri]
 	if entry == nil {
-		entry = &cache.Cache[JwkSet]{TTL: c.ttl, Cooldown: c.cooldown}
+		entry = &uriEntry{uri: uri, keys: cache.Cache[JwkSet]{TTL: c.ttl, Cooldown: c.cooldown}}
 		c.byURI[uri] = entry
+	} else if entry.idle != nil {
+		c.idle.Remove(entry.idle)
+		entry.idle = nil
 	}
+	entry.users++
 	return entry
+}
+
+func (c *JwksCache) release(entry *uriEntry) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	entry.users--
+	if entry.users == 0 {
+		// Neither a successful fetch nor a failed rotation can still have
+		// useful state after this much time since the last caller returned.
+		entry.discardAfter = time.Now().Add(max(c.ttl, c.cooldown))
+		entry.idle = c.idle.PushBack(entry)
+	}
 }
 
 // keysFor checks a key ID before refreshing. A known key with a bad signature
@@ -72,7 +107,9 @@ func (c *JwksCache) keysFor(ctx context.Context, kid, endpoint string, transport
 	if endpoint == "" {
 		return nil, failure(ErrJwksFailed, "no verification keys or JWKS URI configured", nil)
 	}
-	set, err := c.forURI(endpoint).Get(ctx, func(set JwkSet) bool {
+	entry := c.acquire(endpoint)
+	defer c.release(entry)
+	set, err := entry.keys.Get(ctx, func(set JwkSet) bool {
 		return kid == "" || jose.HasKeyID(set.keys, kid)
 	}, func(ctx context.Context) (JwkSet, error) {
 		resp, err := transport.Send(ctx, getRequest(endpoint, "application/json"))

@@ -6,6 +6,10 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+### Fixed
+
+- Long-lived clients now discard idle JWKS cache entries after the key lifetime and refresh cooldown have both elapsed. Concurrent lookups still share one fetch per URI.
+
 ## [0.3.0] - 2026-12-28
 
 Requires `go.laravel.com` v0.7.0 (was v0.4.0).

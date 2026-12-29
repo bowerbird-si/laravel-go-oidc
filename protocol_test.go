@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/bowerbird-si/laravel-go-oidc/internal/jose"
@@ -595,4 +596,35 @@ func TestJWKSURIsHaveIndependentFlightsAndCooldowns(t *testing.T) {
 	if newCalls.Load() != 1 {
 		t.Fatalf("new URI fetched %d times", newCalls.Load())
 	}
+}
+
+func TestJWKSIdleEntries(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		for _, durations := range [][2]time.Duration{{time.Minute, time.Hour}, {time.Hour, time.Minute}} {
+			c := NewJwksCache(durations[0], durations[1])
+			active := c.acquire("active")
+			other := c.acquire("active")
+			c.release(other)
+			for i := range 100 {
+				c.release(c.acquire(strconv.Itoa(i)))
+			}
+			time.Sleep(2 * time.Minute)
+			c.release(c.acquire("recent"))
+			if len(c.byURI) != 102 {
+				t.Fatal("discarded entries before both intervals elapsed")
+			}
+			time.Sleep(58 * time.Minute)
+			again := c.acquire("active")
+			if again != active || len(c.byURI) != 2 || c.byURI["recent"] == nil {
+				t.Fatalf("retained %d entries, want active and recent", len(c.byURI))
+			}
+			c.release(again)
+			c.release(active)
+			time.Sleep(time.Hour)
+			c.release(c.acquire("current"))
+			if len(c.byURI) != 1 || c.idle.Len() != 1 {
+				t.Fatal("expected only the current URI")
+			}
+		}
+	})
 }
