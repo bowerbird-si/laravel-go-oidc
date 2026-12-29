@@ -6,6 +6,8 @@ versioning rules: while the version is `0.x`, a minor release may break, a patch
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-30
+
 ### Fixed
 
 - Long-lived clients now discard idle JWKS cache entries after the key lifetime and refresh cooldown have both elapsed. Concurrent lookups still share one fetch per URI.
